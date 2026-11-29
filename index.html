@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" />
 <link rel="apple-touch-icon" href="icons/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=10" />
+<link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
 <div class="app" id="app">
@@ -42,6 +42,12 @@
     <div class="chips" id="chips" role="tablist" aria-label="빠른 필터"></div>
 
     <div class="ddaybanner" id="ddayBanner" role="button" tabindex="0" aria-label="가장 가까운 디데이 메모로 이동" hidden></div>
+
+    <div class="backupbanner" id="backupBanner" role="button" tabindex="0" aria-label="백업하기" hidden>
+      <span class="bb-ico" aria-hidden="true">☁️</span>
+      <span class="bb-msg" id="backupBannerMsg"></span>
+      <button class="dbx" id="backupBannerX" type="button" aria-label="24시간 동안 숨기기">✕</button>
+    </div>
   </header>
 
   <main class="list" id="list" aria-live="polite"></main>
@@ -75,8 +81,8 @@
     </div>
     <div class="inputrow">
       <button class="cbtn" id="btnPhoto" title="사진 첨부" aria-label="사진 첨부">🖼️</button>
-      <textarea id="input" rows="1" placeholder="메모 입력…" enterkeyhint="send" autocapitalize="sentences" spellcheck="false" autocorrect="off"></textarea>
-      <button class="cbtn nl" id="btnNewline" title="줄바꿈 (Shift+Enter)" aria-label="줄바꿈">↵</button>
+      <textarea id="input" rows="1" placeholder="메모 입력…" enterkeyhint="enter" autocapitalize="sentences" spellcheck="false" autocorrect="off"></textarea>
+      <button class="cbtn nl" id="btnNewline" title="줄바꿈 (Shift+Enter)" aria-label="줄바꿈" hidden>↵</button>
       <button class="cbtn" id="btnTodo" title="할일 추가" aria-label="할일 추가">☑️</button>
       <button class="cbtn dbtn" id="btnDday" title="디데이 날짜" aria-label="디데이 날짜 지정">📅</button>
       <button class="send" id="btnSend" title="전송" aria-label="전송">
@@ -99,12 +105,39 @@
   <button class="sheetitem" data-act="export"><span>💾</span><div><b>JSON 백업 내보내기</b><small>메모·사진 전부 파일 하나로</small></div></button>
   <button class="sheetitem" data-act="import"><span>📥</span><div><b>JSON 가져오기</b><small>백업 파일 합치기 (중복은 건너뜀)</small></div></button>
   <button class="sheetitem" data-act="trash"><span>🗑️</span><div><b>휴지통</b><small id="trashCount">삭제한 메모 복원·완전삭제</small></div></button>
+  <button class="sheetitem" data-act="archive"><span>📦</span><div><b>보관함</b><small id="archiveCount">다 쓴 메모를 치워 두는 곳</small></div></button>
   <button class="sheetitem" data-act="banner"><span>📅</span><div><b>디데이 배너</b><small id="bannerState">가장 가까운 디데이를 상단에 표시</small></div></button>
+  <button class="sheetitem" data-act="sync"><span>☁️</span><div><b>클라우드 동기화 (GitHub Gist)</b><small id="syncState">폰 ↔ PC 메모 맞추기</small></div></button>
+  <button class="sheetitem" data-act="enterkey"><span>↵</span><div><b>엔터키 동작</b><small id="enterKeyState">Enter = 줄바꿈 · 전송은 버튼</small></div></button>
+  <button class="sheetitem" data-act="hidenl"><span>⌨️</span><div><b>↵ 버튼·힌트 보이기</b><small id="hideNlState">가려 둠 · 입력칸이 넓어요</small></div></button>
   <button class="sheetitem" data-act="theme"><span>🎨</span><div><b>테마 전환</b><small>다크 ↔ 라이트</small></div></button>
   <div class="sheetinfo" id="sheetInfo">저장 위치: 이 브라우저 안 (서버 전송 없음)</div>
   <button class="sheetclose" id="sheetClose">닫기</button>
 </div>
 
-<script src="app.js?v=10"></script>
+<div class="sheetback" id="syncback" hidden></div>
+<div class="sheet" id="syncSheet" hidden>
+  <div class="sheet-grab"></div>
+  <h2>☁️ 클라우드 동기화 (GitHub Gist)</h2>
+  <div class="syncbox">
+    <div class="syncstate" id="syncStateLine">아직 연결하지 않았어요</div>
+    <label class="synclabel" for="syncToken">GitHub Personal Access Token <b>(gist 권한)</b></label>
+    <input class="syncinput" id="syncToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_… / github_pat_…" />
+    <div class="syncrow">
+      <button class="syncbtn" id="syncSave" type="button">토큰 저장</button>
+      <button class="syncbtn main" id="syncNow" type="button">지금 동기화</button>
+    </div>
+    <label class="synctoggle"><input type="checkbox" id="syncAuto" /><span>자동 동기화 — 메모를 고치면 잠시 뒤 맞춰요</span></label>
+    <div class="syncnote" id="syncNote">토큰은 이 브라우저에만 저장돼요. Gist는 비공개(secret)로 만들어지고, 메모·사진이 담깁니다.</div>
+    <div class="syncrow">
+      <a class="syncbtn link" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=quick-memo" target="_blank" rel="noopener noreferrer">gist 토큰 만들기 ↗</a>
+      <button class="syncbtn danger" id="syncReset" type="button">연결 해제</button>
+    </div>
+    <div class="syncnote" id="syncResult"></div>
+  </div>
+  <button class="sheetclose" id="syncClose">닫기</button>
+</div>
+
+<script src="app.js?v=11"></script>
 </body>
 </html>

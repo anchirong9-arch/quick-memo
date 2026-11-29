@@ -180,6 +180,25 @@ body::before {
 .ddaybanner.past { background: var(--bg2); border-color: var(--line); color: var(--muted); }
 .ddaybanner.past .db-title { color: var(--muted); }
 
+/* ===== 7일 무백업 알림 (한 줄) ===== */
+.backupbanner {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  margin: 3px 0 2px; padding: 3px 4px 3px 9px; border-radius: 10px;
+  background: rgba(255, 176, 32, .10); border: 1px dashed rgba(255, 176, 32, .38);
+  font-size: 11.5px; font-weight: 700; color: var(--dday-soon-txt);
+  cursor: pointer; overflow: hidden;
+  animation: pop .18s ease-out;
+}
+.backupbanner:active { transform: scale(.995); }
+.backupbanner:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.backupbanner .bb-ico { flex: none; font-size: 12px; }
+.backupbanner .bb-msg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backupbanner .dbx {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 9.5px; color: inherit; background: rgba(127, 127, 127, .16);
+}
+.backupbanner .dbx:active { background: rgba(127, 127, 127, .3); }
+
 /* ===== 리스트 ===== */
 .list {
   flex: 1; overflow-y: auto; padding: 10px 12px calc(120px + var(--safe-b));
@@ -520,6 +539,47 @@ button.ddaybadge:active { transform: scale(.97); }
   margin-top: 6px; padding: 11px; border-radius: 12px; background: var(--bg2);
   border: 1px solid var(--line); font-weight: 700; font-size: 14px;
 }
+
+/* ===== 클라우드 동기화 시트 ===== */
+.syncbox { display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 0; }
+.syncstate {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; line-height: 1.5;
+}
+.syncstate.ok { color: var(--ok); border-color: rgba(74, 222, 128, .35); background: rgba(74, 222, 128, .08); }
+.synclabel { font-size: 11.5px; font-weight: 700; color: var(--muted); padding-left: 2px; }
+.synclabel b { color: var(--accent); font-weight: 800; }
+.syncinput {
+  width: 100%; padding: 10px 12px; border-radius: 11px; font-size: 13px;
+  background: var(--bg2); border: 1px solid var(--line); color: var(--text); outline: none;
+}
+.syncinput:focus { border-color: var(--accent-solid); box-shadow: 0 0 0 3px var(--accent-soft); }
+.syncrow { display: flex; gap: 7px; }
+.syncbtn {
+  flex: 1; text-align: center; padding: 10px 8px; border-radius: 11px;
+  font-size: 13px; font-weight: 700; color: var(--text);
+  background: var(--bg2); border: 1px solid var(--line); text-decoration: none;
+}
+.syncbtn:active { transform: scale(.98); }
+.syncbtn:disabled { opacity: .45; }
+.syncbtn.main { color: #fff; background: linear-gradient(150deg, #9b86ff, #6a5bff); border-color: transparent; box-shadow: 0 5px 16px rgba(124, 107, 255, .32); }
+.syncbtn.link { font-size: 12px; color: var(--accent); }
+.syncbtn.danger { font-size: 12px; color: var(--danger); }
+.synctoggle { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px; }
+.synctoggle input {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative;
+  width: 18px; height: 18px; margin: 0; border-radius: 5px; cursor: pointer;
+  border: 1.6px solid var(--muted2); background: transparent;
+}
+.synctoggle input:checked { background: var(--accent-solid); border-color: var(--accent-solid); }
+.synctoggle input:checked::after {
+  content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 9px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(42deg);
+}
+.syncnote { font-size: 11px; line-height: 1.6; color: var(--muted2); padding: 0 2px; }
+.syncnote.ok { color: var(--ok); }
+.syncnote.bad { color: var(--danger); }
 html[hidden], [hidden] { display: none !important; }
 
 @media (min-width: 720px) {
