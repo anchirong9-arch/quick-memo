@@ -586,6 +586,11 @@ html[hidden], [hidden] { display: none !important; }
   .app { max-width: 760px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
   .composer { max-width: 760px; left: 50%; transform: translateX(-50%); border-radius: 0; }
   .bubblewrap { max-width: 74%; }
+  /* 넓은 화면에서는 시트도 앱 폭에 맞춰 가운데로 (동기화 입력칸이 늘어나지 않게) */
+  .sheet {
+    left: 50%; right: auto; width: 560px; margin-left: -280px;
+    bottom: 14px; border-radius: 20px; border: 1px solid var(--line);
+  }
 }
 
 /* 좁은 폰(390px 안팎)에서 입력창 버튼 5개+전송이 한 줄에 들어가게 */
