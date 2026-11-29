@@ -135,6 +135,9 @@
   let query = '';
   let filter = 'all';
   let activeTag = '';
+  let room = 'memo';       // 'memo' | 'dday' — 방 전환
+  let slotAddOpen = false;  // 디데이 방의 '새 디데이' 입력을 펼쳤는지
+  let slotDraft = { text: '', date: '' };
   let trashView = false;
   let editId = null;
   let pendingImage = null; // {data,w,h}
@@ -156,8 +159,11 @@
   // 고칠 때마다 수정 시각을 찍는다 — 기기끼리 맞출 때 어느 쪽이 새건지 가리는 기준
   const touch = (n) => { n.updatedAt = Date.now(); return n; };
   const revOf = (n) => Number(n.updatedAt) || Number(n.t) || 0;
-  // 실제로 보이는 메모(삭제·보관 제외)
-  const activeNotes = () => notes.filter((n) => !n.deleted && !n.archived);
+  // 실제로 보이는 메모(삭제·보관 제외) — 디데이 방 전용 슬롯(ddayOnly)은 메모 방에 넣지 않는다
+  const activeNotes = () => notes.filter((n) => !n.deleted && !n.archived && !n.ddayOnly);
+  // 살아 있는 항목 전부(메모 + 디데이 슬롯)
+  const liveNotes = () => notes.filter((n) => !n.deleted && !n.archived);
+  const isSlot = (n) => !!n.ddayOnly;
   // 메모의 첨부 사진 목록 (여러 장 합치기 지원 — 예전 단일 img 형식도 읽음)
   const imagesOf = (n) => (Array.isArray(n.imgs) && n.imgs.length ? n.imgs : (n.img ? [n.img] : []));
   const imageIds = (n) => imagesOf(n).map((im) => im.id).filter(Boolean);
@@ -213,6 +219,16 @@
       label: diff === 0 ? 'D-DAY' : (diff > 0 ? `D-${diff}` : `D+${-diff}`),
       short: `${p.mo}/${p.d}`,
     };
+  }
+  // '2026-12-03 (목)' 처럼 요일까지
+  function weekdayOf(s) {
+    const p = parseDday(s);
+    return p ? WD[new Date(p.utc).getUTCDay()] : '';
+  }
+  function dateText(s) {
+    const p = parseDday(s);
+    if (!p) return '';
+    return `${p.y}.${String(p.mo).padStart(2, '0')}.${String(p.d).padStart(2, '0')} (${weekdayOf(s)})`;
   }
   // 다가오는 일정 먼저(D-DAY → D-1 …), 지난 일정은 최근 것부터 뒤로
   function ddayOrder(a, b) {
@@ -318,6 +334,364 @@
     } catch (e) { return u; }
   }
 
+  /* ---------------- 디데이 방 (슬롯 카드) ---------------- */
+  // 슬롯에 보여 줄 한 줄 제목
+  const slotTitleText = (n) => {
+    const first = String(n.text || '').split('\n').map((l) => l.trim()).filter(Boolean)[0] || '';
+    const chars = Array.from(first);
+    if (chars.length > 60) return chars.slice(0, 60).join('') + '…';
+    return first || '디데이';
+  };
+
+  // 디데이 방에 세울 슬롯 — 검색어에 맞는 것만, 다가오는 순서
+  function ddaySlots() {
+    const ts = terms();
+    return ddayLive()
+      .filter((n) => !ts.length || ts.every((t) => String(n.text || '').toLowerCase().includes(t)))
+      .map((n) => ({ n, info: ddayInfo(n.dday) }))
+      .sort((a, b) => ddayOrder(a.info, b.info));
+  }
+
+  function slotHeadEl(group, count) {
+    const h = document.createElement('div');
+    h.className = 'slothead ' + group;
+    const t = document.createElement('span');
+    t.className = 'sh-t';
+    t.textContent = group === 'up' ? '다가오는 디데이' : '지난 일정';
+    const n = document.createElement('span');
+    n.className = 'sh-n';
+    n.textContent = count;
+    const line = document.createElement('span');
+    line.className = 'sh-line';
+    h.append(t, n, line);
+    return h;
+  }
+
+  function slotActEl(label, fn, cls, title) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'slot-act' + (cls ? ' ' + cls : '');
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    return b;
+  }
+
+  // 슬롯 카드 한 장 — 왼쪽에 큰 D-day 숫자, 오른쪽에 이름·날짜·동작
+  function slotEl(n, info, ts) {
+    const card = document.createElement('div');
+    card.className = 'slot ' + ddayClass(info);
+    card.dataset.id = n.id;
+    card.dataset.dday = n.dday;
+
+    const left = document.createElement('button');
+    left.type = 'button';
+    left.className = 'slot-left';
+    left.title = '날짜 바꾸기';
+    left.setAttribute('aria-label', `${info.label} · 날짜 바꾸기`);
+    const big = document.createElement('span');
+    big.className = 'slot-d' + (info.label.length > 4 ? ' long' : '');
+    big.textContent = info.label;
+    const small = document.createElement('span');
+    small.className = 'slot-md';
+    small.textContent = `${String(info.mo).padStart(2, '0')}.${String(info.d).padStart(2, '0')}`;
+    left.append(big, small);
+    left.addEventListener('click', (e) => { e.stopPropagation(); openDdayPicker(n.id); });
+
+    const body = document.createElement('div');
+    body.className = 'slot-body';
+
+    const title = document.createElement('button');
+    title.type = 'button';
+    title.className = 'slot-title';
+    title.textContent = slotTitleText(n);
+    highlight(title, ts);
+    if (isSlot(n)) {
+      title.title = '눌러서 이름 고치기';
+      title.addEventListener('click', (e) => { e.stopPropagation(); startSlotRename(card, n); });
+    } else {
+      title.title = '눌러서 원본 메모 열기';
+      title.addEventListener('click', (e) => { e.stopPropagation(); openMemo(n.id); });
+    }
+
+    const sub = document.createElement('div');
+    sub.className = 'slot-date';
+    const dt = document.createElement('span');
+    dt.textContent = dateText(n.dday);
+    sub.appendChild(dt);
+    if (!isSlot(n)) {
+      const src = document.createElement('span');
+      src.className = 'src';
+      src.textContent = '💬 메모';
+      src.title = '메모에 디데이를 붙인 일정';
+      sub.appendChild(src);
+    }
+
+    const acts = document.createElement('div');
+    acts.className = 'slot-acts';
+    acts.appendChild(slotActEl('📅 날짜', () => openDdayPicker(n.id)));
+    if (isSlot(n)) {
+      acts.append(
+        slotActEl('✓ 완료', () => toggleArchive(n.id), null, '보관함으로 옮기기'),
+        slotActEl('삭제', () => deleteNote(n.id), 'warn'),
+      );
+    } else {
+      acts.append(
+        slotActEl('메모 열기', () => openMemo(n.id), null, '원본 메모로 이동'),
+        slotActEl('빼기', () => clearDday(n.id), null, '디데이만 떼기'),
+      );
+    }
+
+    body.append(title, sub, acts);
+    card.append(left, body);
+    return card;
+  }
+
+  // 슬롯 이름을 그 자리에서 고친다 (디데이 방에서 만든 슬롯만)
+  function startSlotRename(card, n) {
+    if (card.querySelector('.slot-title-input')) return;
+    const title = card.querySelector('.slot-title');
+    if (!title) return;
+    const inp = document.createElement('input');
+    inp.className = 'slot-title-input';
+    inp.type = 'text';
+    inp.value = n.text || '';
+    inp.maxLength = 200;
+    inp.setAttribute('aria-label', '디데이 이름');
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const v = inp.value.trim();
+      if (save && v && v !== n.text) {
+        n.text = v;
+        n.edited = true;
+        touch(n);
+        persist();
+        showToast('이름을 고쳤어요');
+      }
+      render();
+    };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    inp.addEventListener('blur', () => finish(true));
+    title.replaceWith(inp);
+    inp.focus();
+    inp.select();
+  }
+
+  // 디데이 방 위쪽의 '새 디데이 추가' 슬롯
+  function adderEl() {
+    const wrap = document.createElement('div');
+    wrap.className = 'slotnew' + (slotAddOpen ? ' open' : '');
+
+    if (!slotAddOpen) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slotnew-btn';
+      const plus = document.createElement('span');
+      plus.className = 'plus';
+      plus.textContent = '＋';
+      const lb = document.createElement('span');
+      lb.textContent = '새 디데이 추가';
+      b.append(plus, lb);
+      b.addEventListener('click', () => { slotAddOpen = true; render(); });
+      wrap.appendChild(b);
+      return wrap;
+    }
+
+    const inp = document.createElement('input');
+    inp.className = 'slotnew-title';
+    inp.type = 'text';
+    inp.placeholder = '무슨 일인가요? (예: 치과 예약)';
+    inp.maxLength = 120;
+    inp.value = slotDraft.text;
+    inp.setAttribute('aria-label', '디데이 이름');
+    inp.addEventListener('input', () => { slotDraft.text = inp.value; });
+
+    const dateRow = document.createElement('div');
+    dateRow.className = 'slotnew-row';
+    const date = document.createElement('input');
+    date.type = 'date';
+    date.className = 'slotnew-date';
+    date.value = slotDraft.date || '';
+    date.setAttribute('aria-label', '디데이 날짜');
+    date.addEventListener('change', () => { slotDraft.date = date.value || ''; });
+    dateRow.appendChild(date);
+
+    const btns = document.createElement('div');
+    btns.className = 'slotnew-row';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'slotnew-cancel';
+    cancel.textContent = '취소';
+    cancel.addEventListener('click', () => {
+      slotAddOpen = false;
+      slotDraft = { text: '', date: '' };
+      render();
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'slotnew-add';
+    add.textContent = '슬롯 추가';
+    add.addEventListener('click', () => {
+      const text = String(slotDraft.text || inp.value || '').trim();
+      const day = slotDraft.date || date.value || '';
+      if (!text) { showToast('이름을 먼저 적어 주세요'); inp.focus(); return; }
+      if (!ddayInfo(day)) {
+        showToast('날짜를 골라 주세요');
+        try { date.focus(); if (typeof date.showPicker === 'function') date.showPicker(); } catch (e) { /* ignore */ }
+        return;
+      }
+      addDdaySlot(text, day);
+    });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add.click(); } });
+    btns.append(cancel, add);
+    wrap.append(inp, dateRow, btns);
+    requestAnimationFrame(() => { try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } });
+    return wrap;
+  }
+
+  // 디데이 방에서 바로 슬롯 하나 추가 — 메모 방에는 안 뜨고, 백업·동기화에는 함께 들어간다
+  function addDdaySlot(text, date) {
+    const info = ddayInfo(date);
+    if (!info) return;
+    const n = {
+      id: uid(),
+      t: Date.now(),
+      text: String(text).replace(/\s+$/, ''),
+      pinned: false,
+      deleted: false,
+      dday: date,
+      ddayOnly: true,
+    };
+    n.updatedAt = n.t;
+    notes.push(n);
+    slotAddOpen = false;
+    slotDraft = { text: '', date: '' };
+    persist();
+    render();
+    focusSlot(n.id);
+    showToast(`📅 ${info.label} · ${dateText(date)}`, '실행취소', () => {
+      notes = notes.filter((x) => x.id !== n.id);
+      persist();
+      render();
+    }, 6000);
+  }
+
+  function focusSlot(id) {
+    requestAnimationFrame(() => {
+      const el = listEl.querySelector(`.slot[data-id="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 1900);
+    });
+  }
+
+  // 원본 메모로 — 메모 방으로 돌아가 그 메모를 보여 준다
+  function openMemo(id) {
+    room = 'memo';
+    prefs.room = 'memo';
+    trashView = false;
+    if (selectMode) { selectMode = false; selected.clear(); }
+    query = '';
+    qEl.value = '';
+    $('#qclear').hidden = true;
+    activeTag = '';
+    filter = 'all';
+    persist();
+    render();
+    focusNote(id);
+  }
+
+  // 디데이 방으로 — 필요하면 그 슬롯으로 스크롤
+  function openDdayRoom(focusId) {
+    room = 'dday';
+    prefs.room = 'dday';
+    trashView = false;
+    if (editId) cancelEdit();
+    if (selectMode) { selectMode = false; selected.clear(); }
+    query = '';
+    qEl.value = '';
+    $('#qclear').hidden = true;
+    activeTag = '';
+    filter = 'all';
+    persist();
+    render();
+    if (focusId) focusSlot(focusId);
+    else listEl.scrollTop = 0;
+  }
+
+  function setRoom(next) {
+    if (next === room) return;
+    if (next === 'dday') { openDdayRoom(null); return; }
+    room = 'memo';
+    prefs.room = 'memo';
+    slotAddOpen = false;
+    slotDraft = { text: '', date: '' };
+    if (editId) cancelEdit();
+    if (selectMode) { selectMode = false; selected.clear(); }
+    trashView = false;
+    query = '';
+    qEl.value = '';
+    $('#qclear').hidden = true;
+    activeTag = '';
+    persist();
+    render();
+    listEl.scrollTop = 0;
+  }
+
+  function renderRoomTabs() {
+    const memoN = activeNotes().length;
+    const ddayN = ddayLive().length;
+    $('#cntMemo').textContent = memoN;
+    $('#cntDday').textContent = ddayN;
+    $$('.roomtab').forEach((el) => {
+      const on = el.dataset.room === room;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $('#totalBadge').hidden = room === 'dday';
+  }
+
+  function renderDdayRoom() {
+    listEl.appendChild(adderEl());
+    const rows = ddaySlots();
+
+    if (!rows.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      if (query.trim()) {
+        empty.innerHTML =
+          '<div class="big">🔍</div><b>찾는 디데이가 없어요</b>' +
+          `<small>"${escapeHtml(query)}"에 맞는 슬롯이 없습니다.</small>`;
+      } else {
+        empty.innerHTML =
+          '<div class="big">📅</div><b>아직 디데이가 없어요</b>' +
+          '<small>위의 <b>＋ 새 디데이 추가</b>를 눌러<br>이름과 날짜만 고르면 슬롯이 생깁니다.</small>';
+      }
+      listEl.appendChild(empty);
+      updateQcount(0, ddayLive().length);
+      return;
+    }
+
+    let grp = null;
+    let upN = 0, pastN = 0;
+    rows.forEach((r) => { if (r.info.diff >= 0) upN++; else pastN++; });
+    rows.forEach(({ n, info }) => {
+      const g = info.diff >= 0 ? 'up' : 'past';
+      if (g !== grp) {
+        grp = g;
+        listEl.appendChild(slotHeadEl(g, g === 'up' ? upN : pastN));
+      }
+      listEl.appendChild(slotEl(n, info, terms()));
+    });
+    updateQcount(rows.length, ddayLive().length);
+  }
+
   /* ---------------- 검색 ---------------- */
   function terms() {
     return query.trim().toLowerCase().split(/\s+/).filter(Boolean).map((t) => t.replace(/^#/, ''));
@@ -331,6 +705,7 @@
   function inFilter(n) {
     if (trashView) return !!n.deleted;
     if (n.deleted) return false;
+    if (n.ddayOnly) return false; // 디데이 방 전용 슬롯은 메모 방에 넣지 않는다
     if (filter === 'archive') return !!n.archived;
     if (n.archived) return false;
     if (filter === 'pin') return !!n.pinned;
@@ -633,7 +1008,6 @@
     const filed = notes.filter((n) => !n.deleted && n.archived).length;
     const defs = [
       { id: 'all', label: '전체', n: live.length },
-      { id: 'dday', label: '📅 디데이', n: live.filter((x) => ddayInfo(x.dday)).length },
       { id: 'pin', label: '📌 고정', n: live.filter((x) => x.pinned).length },
       { id: 'link', label: '🔗 링크', n: live.filter((x) => urlsOf(x.text).length).length },
       { id: 'img', label: '🖼️ 사진', n: live.filter((x) => imagesOf(x).length).length },
@@ -686,7 +1060,7 @@
 
   function renderBanner() {
     const el = $('#ddayBanner');
-    const data = trashView ? null : ddayBannerData();
+    const data = (trashView || room === 'dday') ? null : ddayBannerData();
     if (!data || (prefs.ddayBannerOff && prefs.ddayBannerOff === data.sig)) { el.hidden = true; return; }
     el.className = 'ddaybanner ' + ddayClass(data.info);
     el.dataset.noteId = data.note.id;
@@ -732,18 +1106,31 @@
   }
 
   function render() {
+    if (room === 'dday') trashView = false;
     if (trashView && selectMode) { selectMode = false; selected.clear(); }
+    const isDday = room === 'dday';
     const ts = terms();
     const scroller = listEl;
     const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
     const keepTop = scroller.scrollTop;
 
     listEl.innerHTML = '';
-    renderChips();
+    listEl.classList.toggle('slots', isDday);
+    chipsEl.hidden = isDday;
+    renderRoomTabs();
+    if (!isDday) renderChips();
     renderBanner();
     renderBackupBanner();
     $('#totalBadge').textContent = activeNotes().length;
-    $('#btnMerge').hidden = trashView;
+    $('#btnMerge').hidden = trashView || isDday;
+
+    if (isDday) {
+      composerVisible(false);
+      $('#jumpBottom').hidden = true;
+      renderDdayRoom();
+      return;
+    }
+
     composerVisible(!trashView);
     updateMergeBar();
 
@@ -769,11 +1156,25 @@
       } else if (filter === 'dday' && !query.trim() && !activeTag) {
         empty.innerHTML =
           '<div class="big">📅</div><b>디데이 메모가 없어요</b>' +
-          '<small>입력창의 📅 를 눌러 날짜를 붙이면, 여기에 다가오는 순서로 모여요.</small>';
+          '<small>위쪽 📅 디데이 방에서 슬롯을 바로 만들 수 있어요.</small>';
       } else if (filter === 'all' && !query.trim() && !activeTag) {
-        empty.innerHTML =
-          '<div class="big">📦</div><b>메모를 모두 보관함에 치웠어요</b>' +
-          '<small>위쪽 📦 보관함 칩에서 다시 꺼낼 수 있어요.</small>';
+        // 디데이 방에서 만든 슬롯만 있으면 '모두 보관함에 치웠어요'라고 하지 않는다
+        const slotsOnly = notes.some((n) => !n.deleted && !n.archived && n.ddayOnly);
+        if (slotsOnly) {
+          empty.innerHTML =
+            '<div class="big">📅</div><b>메모 방은 비어 있어요</b>' +
+            '<small>디데이는 <b>📅 디데이</b> 방에서 슬롯으로 보고 있어요.</small>';
+          const go = document.createElement('button');
+          go.className = 'chip on';
+          go.style.marginTop = '8px';
+          go.textContent = '📅 디데이 방 열기';
+          go.addEventListener('click', () => openDdayRoom(null));
+          empty.appendChild(go);
+        } else {
+          empty.innerHTML =
+            '<div class="big">📦</div><b>메모를 모두 보관함에 치웠어요</b>' +
+            '<small>위쪽 📦 보관함 칩에서 다시 꺼낼 수 있어요.</small>';
+        }
       } else {
         empty.innerHTML =
           '<div class="big">🔍</div><b>검색 결과가 없어요</b>' +
@@ -1030,6 +1431,8 @@
     }
     notes.push(n);
     persist();
+    room = 'memo';
+    prefs.room = 'memo';
     filter = 'all';
     query = '';
     qEl.value = '';
@@ -1230,6 +1633,8 @@
   function clearDday(id) {
     const n = notes.find((x) => x.id === id);
     if (!n) return;
+    // 디데이 방에서 만든 슬롯은 날짜를 빼면 남길 내용이 없으니 지운다 (휴지통·실행취소)
+    if (n.ddayOnly) { deleteNote(id); return; }
     delete n.dday;
     n.edited = true;
     touch(n);
@@ -1239,19 +1644,11 @@
   }
 
   function jumpToNote(id) {
-    let el = listEl.querySelector(`.msg[data-id="${id}"]`);
-    if (!el) {
-      if (editId) cancelEdit();
-      if (selectMode) { selectMode = false; selected.clear(); }
-      trashView = false;
-      query = '';
-      qEl.value = '';
-      $('#qclear').hidden = true;
-      activeTag = '';
-      filter = 'dday';
-      render();
-    }
-    focusNote(id);
+    const n = notes.find((x) => x.id === id);
+    if (!n) return;
+    // 디데이 배너·알림은 디데이 방의 슬롯으로 데려간다
+    if (ddayInfo(n.dday)) { openDdayRoom(id); return; }
+    openMemo(id);
   }
 
   async function copyText(text) {
@@ -1333,7 +1730,7 @@
   }
   // 마지막 백업(내보내기·동기화) 이후 며칠 지났는지 — 0이면 알릴 때가 아님
   function backupOverdueDays() {
-    const live = activeNotes();
+    const live = liveNotes();
     if (!live.length) return 0;
     const last = Number(lsGet(SET.lastBackup, '0')) || 0;
     const firstT = live.reduce((m, n) => Math.min(m, n.t || Date.now()), Infinity);
@@ -1371,6 +1768,7 @@
     if (raw.merged) n.merged = Number(raw.merged) || 1;
     if (raw.archived) { n.archived = true; n.archivedAt = Number(raw.archivedAt) || n.t; }
     if (raw.dday && parseDday(raw.dday)) n.dday = raw.dday;
+    if (raw.ddayOnly && n.dday) n.ddayOnly = true; // 디데이 방에서 만든 슬롯
     const imgs = (Array.isArray(raw.imgs) && raw.imgs.length) ? raw.imgs : (raw.img && raw.img.id ? [raw.img] : []);
     if (imgs.length) {
       const list = imgs.filter((im) => im && im.id).map((im) => ({ id: im.id, w: im.w, h: im.h }));
@@ -1781,7 +2179,7 @@
     $('#hideNlState').textContent = nlHidden() ? '가려 둠 · 입력칸이 넓어요' : '보이는 중';
     $('#bannerState').textContent = bannerStateText();
     $('#sheetInfo').textContent =
-      `메모 ${activeNotes().length}개 · 보관 ${notes.filter((n) => !n.deleted && n.archived).length} · 저장 위치: 이 브라우저(${fallback ? 'LocalStorage' : 'IndexedDB'}) 안 · 서버 전송 없음`;
+      `메모 ${activeNotes().length}개 · 디데이 ${ddayLive().length}개 · 보관 ${notes.filter((n) => !n.deleted && n.archived).length} · 저장 위치: 이 브라우저(${fallback ? 'LocalStorage' : 'IndexedDB'}) 안 · 서버 전송 없음`;
   }
   function closeSheet() {
     $('#sheetback').hidden = true;
@@ -1844,8 +2242,9 @@
     const saved = await Store.load();
     if (saved) {
       notes = Array.isArray(saved.notes) ? saved.notes : [];
-      prefs = Object.assign({ theme: 'dark', ddayBannerOff: '' }, saved.prefs || {});
+      prefs = Object.assign({ theme: 'dark', ddayBannerOff: '', room: 'memo' }, saved.prefs || {});
     }
+    room = prefs.room === 'dday' ? 'dday' : 'memo';
     // 휴지통 자동 정리
     const cutoff = Date.now() - TRASH_DAYS * 86400000;
     notes = notes.filter((n) => !(n.deleted && n.delAt && n.delAt < cutoff));
@@ -1994,6 +2393,8 @@
   });
 
   $('#btnTheme').addEventListener('click', toggleTheme);
+  // 💬 메모 ↔ 📅 디데이 방 전환
+  $$('.roomtab').forEach((b) => b.addEventListener('click', () => setRoom(b.dataset.room)));
   $('#btnMenu').addEventListener('click', openSheet);
   $('#sheetback').addEventListener('click', closeSheet);
   $('#sheetClose').addEventListener('click', closeSheet);
@@ -2037,9 +2438,18 @@
     const act = b.dataset.act;
     if (act === 'export') { closeSheet(); exportJson(); }
     if (act === 'import') { closeSheet(); $('#importInput').click(); }
-    if (act === 'trash') { closeSheet(); trashView = true; editId = null; render(); }
+    if (act === 'trash') {
+      closeSheet();
+      room = 'memo';
+      prefs.room = 'memo';
+      trashView = true;
+      editId = null;
+      render();
+    }
     if (act === 'archive') {
       closeSheet();
+      room = 'memo';
+      prefs.room = 'memo';
       trashView = false;
       filter = 'archive';
       editId = null;
@@ -2095,7 +2505,7 @@
 
   listEl.addEventListener('scroll', () => {
     const far = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight > 420;
-    $('#jumpBottom').hidden = !far;
+    $('#jumpBottom').hidden = room === 'dday' || !far;
   });
   $('#jumpBottom').addEventListener('click', () => {
     listEl.scrollTo({ top: listEl.scrollHeight, behavior: 'smooth' });

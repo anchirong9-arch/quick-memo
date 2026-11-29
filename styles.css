@@ -22,6 +22,10 @@
   --ok: #4ade80;
   --dday-soon-txt: #ffc04a;
   --dday-today-txt: #ff8296;
+  --slot-bg: linear-gradient(160deg, #1f2634 0%, #161b25 100%);
+  --slot-line: #2a3341;
+  --slot-left: rgba(169, 155, 255, .14);
+  --slot-soft: rgba(255, 255, 255, .055);
   --shadow: 0 -8px 30px rgba(0, 0, 0, .45);
   --radius: 16px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -49,6 +53,10 @@ html[data-theme="light"] {
   --shadow: 0 -8px 24px rgba(20, 26, 40, .08);
   --dday-soon-txt: #a86800;
   --dday-today-txt: #d92b45;
+  --slot-bg: linear-gradient(160deg, #ffffff 0%, #f5f6fb 100%);
+  --slot-line: #e3e7f1;
+  --slot-left: rgba(109, 91, 255, .10);
+  --slot-soft: rgba(20, 30, 60, .05);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -111,6 +119,34 @@ body::before {
 }
 .iconbtn.mergebtn .mi { font-size: 13px; line-height: 1; }
 .iconbtn.mergebtn.on { background: var(--accent-soft); border-color: var(--accent-solid); color: var(--accent); }
+
+/* ===== 방 전환 (💬 메모 ↔ 📅 디데이) ===== */
+.roomtabs {
+  display: flex; gap: 4px; margin-top: 9px; padding: 3px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 13px;
+}
+.roomtab {
+  flex: 1; min-width: 0; height: 32px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 13px; font-weight: 800; letter-spacing: -.2px; color: var(--muted);
+  transition: background .16s, color .16s, box-shadow .16s;
+}
+.roomtab:active { transform: scale(.99); }
+.roomtab.on {
+  color: var(--text);
+  background: linear-gradient(160deg, rgba(169, 155, 255, .30), rgba(124, 107, 255, .13));
+  box-shadow: inset 0 0 0 1px rgba(169, 155, 255, .38), 0 2px 10px rgba(0, 0, 0, .22);
+}
+.roomtab .rt-n {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-grid; place-items: center;
+  font-size: 10.5px; font-weight: 800; color: var(--muted); background: rgba(127, 127, 127, .16);
+}
+.roomtab.on .rt-n { color: #fff; background: var(--accent-solid); }
+html[data-theme="light"] .roomtab.on {
+  background: linear-gradient(160deg, #f0ebff, #e6eaff);
+  box-shadow: inset 0 0 0 1px #d8cfff, 0 1px 3px rgba(30, 30, 60, .07);
+}
 
 .searchbox {
   margin-top: 8px; display: flex; align-items: center; gap: 7px;
@@ -338,6 +374,137 @@ html[data-theme="light"] .linkcard { background: #f2f4fb; border-color: #e0e4f2;
 @media (prefers-reduced-motion: reduce) { .ddaybadge.today { animation: none; } }
 .ddaybadge.past { color: var(--muted2); background: transparent; border-color: var(--line); }
 button.ddaybadge:active { transform: scale(.97); }
+
+/* ===== 디데이 방 — 슬롯 카드 ===== */
+.list.slots { padding: 12px 12px calc(26px + var(--safe-b)); gap: 10px; }
+.slothead {
+  display: flex; align-items: center; gap: 8px;
+  margin: 6px 2px 0; font-size: 11.5px; font-weight: 800;
+  letter-spacing: .4px; color: var(--muted);
+}
+.slothead .sh-t { flex: none; }
+.slothead .sh-n {
+  flex: none; font-size: 10.5px; font-weight: 800; padding: 0 6px; border-radius: 999px;
+  color: var(--muted); background: var(--slot-soft);
+}
+.slothead .sh-line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--slot-line), transparent); }
+.slothead.past .sh-t { color: var(--muted2); }
+
+.slot {
+  position: relative; display: grid; grid-template-columns: 66px 1fr;
+  border-radius: 16px; overflow: hidden;
+  background: var(--slot-bg); border: 1px solid var(--slot-line);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .045);
+  animation: pop .18s ease-out;
+  transition: transform .14s, box-shadow .18s, border-color .18s;
+}
+.slot:active { transform: scale(.995); }
+.slot-left {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 13px 4px; border: 0; border-right: 1px solid var(--slot-line);
+  background: var(--slot-left); color: var(--accent);
+  transition: filter .15s;
+}
+.slot-left:active { filter: brightness(1.08); }
+.slot-d {
+  font-size: 21px; font-weight: 900; letter-spacing: -.7px; line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.slot-d.long { font-size: 14px; letter-spacing: -.1px; }
+.slot-md {
+  font-size: 10px; font-weight: 700; letter-spacing: .4px; opacity: .72;
+  font-variant-numeric: tabular-nums;
+}
+.slot-body {
+  min-width: 0; padding: 11px 12px 11px 13px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.slot-title {
+  align-self: flex-start; max-width: 100%; padding: 0; text-align: left;
+  background: none; border: 0;
+  font-size: 15px; font-weight: 800; letter-spacing: -.3px; line-height: 1.35; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  word-break: break-word; overflow-wrap: anywhere;
+}
+.slot-title-input {
+  width: 100%; padding: 6px 9px; border-radius: 9px;
+  background: var(--bg); border: 1px solid var(--accent-solid); color: var(--text);
+  font-size: 15px; font-weight: 800; letter-spacing: -.2px; outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.slot-date {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 11.5px; font-weight: 700; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.slot-date .src {
+  font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 5px;
+  color: var(--muted2); background: var(--slot-soft);
+}
+.slot-acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.slot-act {
+  padding: 4px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 700;
+  color: var(--muted); background: var(--slot-soft); border: 1px solid var(--slot-line);
+  transition: background .14s, color .14s, border-color .14s;
+}
+html[data-theme="light"] .slot-act { background: rgba(20, 30, 60, .04); border-color: #e8ebf3; }
+.slot-act:active { transform: scale(.96); background: var(--accent-soft); border-color: var(--accent-solid); color: var(--accent); }
+.slot-act.warn { color: var(--danger); }
+
+/* 긴급도 색 — 오늘(코럴) · 임박(호박) · 예정(보라) · 지남(회색) */
+.slot.soon .slot-left { background: linear-gradient(170deg, #ffd668, #ffab1f); color: #3a2200; }
+.slot.soon .slot-md { opacity: .85; }
+.slot.soon { border-color: rgba(255, 176, 32, .34); box-shadow: 0 4px 18px rgba(255, 176, 32, .15), inset 0 1px 0 rgba(255, 255, 255, .07); }
+.slot.today .slot-left { background: linear-gradient(170deg, #ff7f93, #ff3f5f); color: #fff; }
+.slot.today .slot-md { opacity: .9; }
+.slot.today { border-color: rgba(255, 93, 115, .50); box-shadow: 0 6px 22px rgba(255, 77, 103, .26), inset 0 1px 0 rgba(255, 255, 255, .08); }
+.slot.today .slot-d { text-shadow: 0 1px 6px rgba(120, 10, 30, .35); }
+.slot.past { border-color: var(--line); box-shadow: none; }
+.slot.past .slot-left { background: var(--slot-soft); color: var(--muted2); }
+.slot.past .slot-title { color: var(--muted); font-weight: 700; }
+.slot.flash { animation: flash 1.8s ease-out; }
+html[data-theme="light"] .slot { box-shadow: 0 2px 10px rgba(30, 40, 80, .07), inset 0 1px 0 #fff; }
+html[data-theme="light"] .slot.soon { box-shadow: 0 3px 14px rgba(255, 176, 32, .18); }
+html[data-theme="light"] .slot.today { box-shadow: 0 4px 18px rgba(255, 77, 103, .20); }
+
+/* 새 디데이 슬롯 추가 */
+.slotnew { border-radius: 16px; }
+.slotnew-btn {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 14px; border-radius: 16px;
+  border: 1.5px dashed rgba(169, 155, 255, .45); background: rgba(169, 155, 255, .07);
+  color: var(--accent); font-size: 13.5px; font-weight: 800; letter-spacing: -.2px;
+  transition: background .15s, border-color .15s;
+}
+.slotnew-btn:active { background: rgba(169, 155, 255, .15); border-color: var(--accent-solid); }
+.slotnew-btn .plus { font-size: 16px; font-weight: 900; line-height: 1; }
+.slotnew.open {
+  display: flex; flex-direction: column; gap: 9px; padding: 12px;
+  background: var(--bg2); border: 1px solid rgba(169, 155, 255, .40);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .05);
+  animation: pop .16s ease-out;
+}
+.slotnew-title, .slotnew-date {
+  width: 100%; padding: 10px 12px; border-radius: 11px; font-size: 14px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--text); outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.slotnew-title::placeholder { color: var(--muted2); }
+.slotnew-title:focus, .slotnew-date:focus { border-color: var(--accent-solid); box-shadow: 0 0 0 3px var(--accent-soft); }
+.slotnew-date { color-scheme: dark; }
+html[data-theme="light"] .slotnew-date { color-scheme: light; }
+.slotnew-row { display: flex; gap: 8px; }
+.slotnew-add {
+  flex: 1; padding: 11px; border-radius: 11px; font-size: 13.5px; font-weight: 800; color: #fff;
+  background: linear-gradient(150deg, #9b86ff, #6a5bff);
+  box-shadow: 0 5px 16px rgba(124, 107, 255, .32);
+}
+.slotnew-add:active { transform: scale(.985); }
+.slotnew-cancel {
+  padding: 11px 16px; border-radius: 11px; font-size: 13px; font-weight: 700;
+  color: var(--muted); background: var(--slot-soft); border: 1px solid var(--line);
+}
+.list.slots .empty { padding: 26px 18px; }
 
 /* 메시지 도구 */
 .tools { display: flex; gap: 3px; justify-content: flex-end; flex-wrap: wrap; }
@@ -602,4 +769,14 @@ html[hidden], [hidden] { display: none !important; }
   #input { padding: 8px 11px; border-radius: 16px; }
   .ddaybanner { font-size: 12px; }
   .ddaybanner .db-dday { font-size: 12px; }
+
+  /* 디데이 슬롯 카드: 좁은 폰에서도 숫자칸·글자가 넘치지 않게 */
+  .roomtab { font-size: 12.5px; gap: 5px; }
+  .slot { grid-template-columns: 60px 1fr; }
+  .slot-d { font-size: 19px; }
+  .slot-d.long { font-size: 13px; }
+  .slot-body { padding: 10px 11px 10px 12px; }
+  .slot-title { font-size: 14.5px; }
+  .slot-act { padding: 4px 8px; font-size: 11px; }
+  .slotnew-btn { padding: 13px; font-size: 13px; }
 }
