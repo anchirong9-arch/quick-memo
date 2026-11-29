@@ -805,7 +805,9 @@
       head.textContent = `📦 보관한 메모 ${rows.length}개`;
       listEl.appendChild(head);
       rows.forEach((n) => listEl.appendChild(msgEl(n, ts)));
-      updateQcount(shown.length, activeNotes().length);
+      // 보관함에서는 검색할 때만 개수를 보여 준다 (필터 자체가 '보관함'이라 늘 1/1 이 되는 걸 막음)
+      if (query.trim() || activeTag) updateQcount(shown.length, notes.filter((n) => !n.deleted && n.archived).length);
+      else qcountEl.textContent = '';
       requestAnimationFrame(() => { scroller.scrollTop = keepTop; });
       return;
     }

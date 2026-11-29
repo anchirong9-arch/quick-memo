@@ -1,10 +1,10 @@
 /* 빠른 메모 — 오프라인 앱 셸 캐시 */
-const CACHE = 'quick-memo-v12';
+const CACHE = 'quick-memo-v13';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=12',
-  './app.js?v=12',
+  './styles.css?v=13',
+  './app.js?v=13',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
